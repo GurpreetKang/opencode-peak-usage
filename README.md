@@ -255,3 +255,37 @@ OpenCode Desktop asks you to approve **Peak Usage** and its `network` capability
 - The plugin reports the **current billing window for the selected model**; it does not recalculate past turns, split an in-flight request that crosses a boundary, or show the OpenRouter endpoint actually chosen for a past request. Actual request billing is still determined by the provider.
 - Cost displays are token price rates per 1M tokens, not a recalculation of session spend.
 - The off-peak cue is intentionally hidden outside the final hour before peak; `/peak-usage` still reports Off-peak status during that time.
+
+## Privacy
+
+Peak Usage does not require an account or API key and includes no analytics or telemetry. It evaluates pricing locally from public provider catalogs.
+
+### Network requests
+
+The plugin makes outbound HTTPS `GET` requests only to these public catalog URLs, and only when the selected model's provider is supported:
+
+| Selected provider | Request |
+| --- | --- |
+| OpenCode Go (`opencode-go`) | `https://opencode.ai/inference/go/v1/models` |
+| OpenRouter (`openrouter`) | `https://openrouter.ai/api/v1/models/{author}/{slug}/endpoints` |
+
+- The OpenRouter path includes the selected model's public `author/slug` ID, with each segment URL-encoded. The Go URL is fixed and includes no model or account identifier.
+- The plugin supplies no request body and no credentials, API keys, account identifiers, prompts, messages, file contents, or session identifiers. The only header it sets is `Accept: application/json`. As with any HTTPS request, the destination host and your network/proxy can see standard connection metadata such as your IP address, TLS details, and the requested URL.
+- Requests are lazy and scoped to the active selection: only the selected model's provider catalog is fetched, when its cache is missing, older than 10 minutes, retrying after a failure, or explicitly refreshed with **Refresh pricing** / `/peak-usage`. Unsupported providers and unselected catalogs are not fetched. See [Timing and refresh cadence](#timing-and-refresh-cadence).
+
+### Local storage
+
+- Parsed catalogs are cached in the host's plugin storage under two stores: `catalog` (OpenCode Go) and `openrouterEndpoints` (OpenRouter). Cached records contain public pricing/schedule data and fetch timestamps: the Go catalog's models, token prices, and multipliers, and up to 12 recent OpenRouter models' endpoint provider names/tags, rates, and timed overrides. They contain no prompts, messages, credentials, account data, or usage records.
+- The plugin reads the selected model's provider ID, model ID, and display name (and session model metadata in Desktop) solely to look up and display the right pricing. It does not read conversation text or provider credentials.
+- Normal runs write no files outside those host-managed stores. The TUI has a test-only hook that writes a local marker file when `PEAK_USAGE_TUI_LOAD_MARKER` is explicitly set for `npm run test:loaders`; it sends nothing anywhere.
+- Clearing the plugin's host-managed plugin storage removes the cached catalogs; the plugin keeps no other persistent copies. If a network request is blocked or fails, the plugin reports **Peak usage unknown** and keeps cached data labelled as last known cached pricing.
+
+### Permissions
+
+- The Desktop manifest (`gui/plugin.toml`) declares only the `network` capability and the two plugin stores, `catalog` and `openrouterEndpoints`. Desktop asks for approval on first load and when files under `gui/` change.
+- The TUI part uses the host's model selector, plugin storage, `fetch`, UI slots, and keymap. `server.ts` is a loading stub with an empty `setup`; it registers no server hooks, tools, or commands.
+- OpenCode and OpenRouter operate the destination services; their own privacy policies govern their handling of requests. Peak Usage adds no data collection of its own.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
