@@ -1,9 +1,9 @@
 #:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
 id = "peak-usage"
 name = "Peak Usage"
-version = "0.0.0-dev.0"
+version = "0.0.1-dev.1"
 contract = "1.22"
-entry = "init.js"
+entry = "init.ts"
 description = "Composer pill showing whether the selected OpenCode Go or OpenRouter model is currently billed at peak usage prices, using live provider catalogs."
 capabilities = ["network"]
 

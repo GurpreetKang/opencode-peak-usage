@@ -1,8 +1,18 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const S = require("../gui/shared/schedule.js");
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as S from "../gui/shared/schedule.js";
 
 const utc = (text) => Date.parse(`${text}Z`);
+
+function classifyOk(
+  compiled: Parameters<typeof S.classifyOpenRouterEndpoints>[0],
+  now: number,
+  leadMs = 3_600_000,
+) {
+  const plan = S.classifyOpenRouterEndpoints(compiled, now, leadMs);
+  if (plan.status !== "ok") throw new Error(`classifyOpenRouterEndpoints failed: ${plan.reason}`);
+  return plan;
+}
 
 const OFFICIAL_WEEKDAY_WINDOWS = [
   {
@@ -487,7 +497,7 @@ test("classifyOpenRouterEndpoints: mixed timed and flat endpoints produce Peak u
     flat: [{ providerName: "ModelRun", tag: "modelrun" }, { providerName: "Venice", tag: "venice" }],
   });
   assert.equal(compiled.status, "ok");
-  const plan = S.classifyOpenRouterEndpoints(compiled, utc("2026-12-23T05:00:00"), 3_600_000);
+  const plan = classifyOk(compiled, utc("2026-12-23T05:00:00"), 3_600_000);
   assert.equal(plan.kind, "mixed");
   assert.equal(plan.anyPeakNow, true);
   assert.equal(plan.total, 3);
@@ -509,7 +519,7 @@ test("classifyOpenRouterEndpoints: all endpoints peak gives same or varying labe
     ],
     flat: [],
   });
-  const samePlan = S.classifyOpenRouterEndpoints(same, utc("2026-12-23T05:00:00"), 3_600_000);
+  const samePlan = classifyOk(same, utc("2026-12-23T05:00:00"), 3_600_000);
   assert.equal(samePlan.kind, "all-peak-same");
   assert.equal(samePlan.factor, 2);
   assert.deepEqual(samePlan.factors, [2]);
@@ -523,7 +533,7 @@ test("classifyOpenRouterEndpoints: all endpoints peak gives same or varying labe
     ],
     flat: [],
   });
-  const variesPlan = S.classifyOpenRouterEndpoints(varies, utc("2026-12-23T05:00:00"), 3_600_000);
+  const variesPlan = classifyOk(varies, utc("2026-12-23T05:00:00"), 3_600_000);
   assert.equal(variesPlan.kind, "all-peak-varies");
   assert.equal(variesPlan.factor, null);
   assert.deepEqual(variesPlan.factors, [2, 3]);
@@ -538,7 +548,7 @@ test("classifyOpenRouterEndpoints: off-peak lead-hour states distinguish definit
     flat: [],
   });
 
-  const soon = S.classifyOpenRouterEndpoints(bothTimed, utc("2026-12-23T00:30:00"), 3_600_000);
+  const soon = classifyOk(bothTimed, utc("2026-12-23T00:30:00"), 3_600_000);
   assert.equal(soon.kind, "soon");
   assert.deepEqual(soon.nextWindow, {
     start: utc("2026-12-23T01:00:00"),
@@ -546,7 +556,7 @@ test("classifyOpenRouterEndpoints: off-peak lead-hour states distinguish definit
     peak: true,
   });
 
-  const offpeak = S.classifyOpenRouterEndpoints(bothTimed, utc("2026-12-22T23:30:00"), 3_600_000);
+  const offpeak = classifyOk(bothTimed, utc("2026-12-22T23:30:00"), 3_600_000);
   assert.equal(offpeak.kind, "offpeak");
   assert.equal(offpeak.nextWindow.start, utc("2026-12-23T01:00:00"));
 
@@ -554,7 +564,7 @@ test("classifyOpenRouterEndpoints: off-peak lead-hour states distinguish definit
     timed: [orTimed("A", OR_PRICE_A, OR_DAILY)],
     flat: [{ providerName: "Flat", tag: "flat" }],
   });
-  const possibleSoon = S.classifyOpenRouterEndpoints(withFlat, utc("2026-12-23T00:30:00"), 3_600_000);
+  const possibleSoon = classifyOk(withFlat, utc("2026-12-23T00:30:00"), 3_600_000);
   assert.equal(possibleSoon.kind, "possible-soon");
 
   const staggered = S.compileOpenRouterEndpoints({
@@ -567,7 +577,7 @@ test("classifyOpenRouterEndpoints: off-peak lead-hour states distinguish definit
     ],
     flat: [],
   });
-  const staggeredSoon = S.classifyOpenRouterEndpoints(staggered, utc("2026-12-23T00:30:00"), 3_600_000);
+  const staggeredSoon = classifyOk(staggered, utc("2026-12-23T00:30:00"), 3_600_000);
   assert.equal(staggeredSoon.kind, "possible-soon");
   assert.deepEqual(staggeredSoon.nextWindow, {
     start: utc("2026-12-23T01:00:00"),
@@ -590,13 +600,13 @@ test("classifyOpenRouterEndpoints: different provider windows and multipliers ar
     flat: [],
   });
   // Wednesday 02:00 UTC: DeepSeek peak ×2; Alibaba peak 00:00–14:00 at a different multiplier.
-  const early = S.classifyOpenRouterEndpoints(compiled, utc("2026-12-23T02:00:00"), 3_600_000);
+  const early = classifyOk(compiled, utc("2026-12-23T02:00:00"), 3_600_000);
   assert.equal(early.kind, "all-peak-varies");
   assert.equal(early.timed.find((e) => e.providerName === "DeepSeek").state.peak, true);
   assert.equal(early.timed.find((e) => e.providerName === "Alibaba").state.peak, true);
 
   // Wednesday 14:30 UTC: both endpoints are off-peak; next any-peak window starts at midnight.
-  const afternoon = S.classifyOpenRouterEndpoints(compiled, utc("2026-12-23T14:30:00"), 3_600_000);
+  const afternoon = classifyOk(compiled, utc("2026-12-23T14:30:00"), 3_600_000);
   assert.equal(afternoon.kind, "offpeak");
   assert.deepEqual(afternoon.nextWindow, {
     start: utc("2026-12-24T00:00:00"),
@@ -605,7 +615,7 @@ test("classifyOpenRouterEndpoints: different provider windows and multipliers ar
   });
 
   // Thursday 00:30 UTC: Alibaba is already in peak, DeepSeek starts at 01:00 -> mixed.
-  const beforePeak = S.classifyOpenRouterEndpoints(compiled, utc("2026-12-24T00:30:00"), 3_600_000);
+  const beforePeak = classifyOk(compiled, utc("2026-12-24T00:30:00"), 3_600_000);
   assert.equal(beforePeak.kind, "mixed");
   assert.equal(beforePeak.timed.find((e) => e.providerName === "DeepSeek").state.peak, false);
   assert.equal(beforePeak.timed.find((e) => e.providerName === "Alibaba").state.peak, true);
@@ -614,7 +624,7 @@ test("classifyOpenRouterEndpoints: different provider windows and multipliers ar
 test("compile/classify OpenRouter endpoints handle flat sets, malformed data and unsupported endpoints", () => {
   const flat = S.compileOpenRouterEndpoints({ timed: [], flat: [{ providerName: "Flat", tag: "flat" }] });
   assert.equal(flat.status, "ok");
-  assert.equal(S.classifyOpenRouterEndpoints(flat, utc("2026-12-23T05:00:00"), 3_600_000).kind, "flat");
+  assert.equal(classifyOk(flat, utc("2026-12-23T05:00:00"), 3_600_000).kind, "flat");
 
   assert.equal(S.compileOpenRouterEndpoints(null).status, "unsupported");
   assert.equal(S.compileOpenRouterEndpoints({ timed: "no", flat: [] }).status, "unsupported");
@@ -657,7 +667,7 @@ test("compileOpenRouterEndpoints treats time overrides with no price spread as f
   assert.equal(only.status, "ok");
   assert.equal(only.timed.length, 0);
   assert.deepEqual(only.flat, [{ providerName: "SamePrice", tag: "same-price" }]);
-  const onlyPlan = S.classifyOpenRouterEndpoints(only, utc("2026-12-23T05:00:00"), 3_600_000);
+  const onlyPlan = classifyOk(only, utc("2026-12-23T05:00:00"), 3_600_000);
   assert.equal(onlyPlan.kind, "flat");
   assert.equal(onlyPlan.nextWindow, null);
 
@@ -669,11 +679,11 @@ test("compileOpenRouterEndpoints treats time overrides with no price spread as f
   assert.equal(withRealPeak.timed.length, 1);
   assert.deepEqual(withRealPeak.flat, [{ providerName: "SamePrice", tag: "same-price" }]);
 
-  const peakPlan = S.classifyOpenRouterEndpoints(withRealPeak, utc("2026-12-23T05:00:00"), 3_600_000);
+  const peakPlan = classifyOk(withRealPeak, utc("2026-12-23T05:00:00"), 3_600_000);
   assert.equal(peakPlan.kind, "mixed");
   assert.equal(peakPlan.timed.length, 1);
   assert.equal(peakPlan.flat.length, 1);
 
-  const beforePeak = S.classifyOpenRouterEndpoints(withRealPeak, utc("2026-12-23T00:30:00"), 3_600_000);
+  const beforePeak = classifyOk(withRealPeak, utc("2026-12-23T00:30:00"), 3_600_000);
   assert.equal(beforePeak.kind, "possible-soon", "a flat endpoint prevents a definitive Peak Usage Soon");
 });

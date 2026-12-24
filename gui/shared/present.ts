@@ -1,19 +1,23 @@
 // Host-agnostic Peak Usage presentation helpers shared by the Desktop GUI and
 // TUI parts. Pure text/state formatting; no host UI or storage APIs.
-
-"use strict";
-
 import * as schedule from "./schedule.js";
 import { formatFactor, formatRemaining, formatUsd } from "./catalog.js";
 import { OFFPEAK_LEAD_MS } from "./engine.js";
+import type {
+  DetailLine,
+  DetailTone,
+  DisplayWindow,
+  EndpointRow,
+  PillView,
+  PriceVector,
+  ToastContent,
+  WindowDisplay,
+} from "./types.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/**
- * @param {number} ms
- * @param {"monthDayTime" | "time"} style
- */
-function defaultFormatDate(ms, style) {
+
+function defaultFormatDate(ms: number, style: "monthDayTime" | "time") {
   const date = new Date(ms);
   if (style === "time") {
     return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -26,14 +30,12 @@ function defaultFormatDate(ms, style) {
   });
 }
 
-/**
- * @param {{ formatDate?: (ms: number, style: "monthDayTime" | "time") => string }} [options]
- */
-function createPresenter(options = {}) {
+
+function createPresenter(options: { formatDate?: (ms: number, style: "monthDayTime" | "time") => string } = {}) {
   const formatDate = options.formatDate || defaultFormatDate;
 
-  /** @param {number} ms */
-  function formatLocal(ms) {
+  
+  function formatLocal(ms: number) {
     try {
       return formatDate(ms, "monthDayTime");
     } catch {
@@ -41,8 +43,8 @@ function createPresenter(options = {}) {
     }
   }
 
-  /** @param {number} ms @param {"monthDayTime" | "time"} style */
-  function formatLocalStyled(ms, style) {
+  
+  function formatLocalStyled(ms: number, style: "monthDayTime" | "time") {
     try {
       return formatDate(ms, style);
     } catch {
@@ -50,22 +52,22 @@ function createPresenter(options = {}) {
     }
   }
 
-  /** @param {number} ms */
-  function formatUtc(ms) {
+  
+  function formatUtc(ms: number) {
     const date = new Date(ms);
     const hours = String(date.getUTCHours()).padStart(2, "0");
     const minutes = String(date.getUTCMinutes()).padStart(2, "0");
     return `${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()} ${hours}:${minutes} UTC`;
   }
 
-  /** @param {number} ms */
-  function utcClock(ms) {
+  
+  function utcClock(ms: number) {
     const date = new Date(ms);
     return `${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
   }
 
-  /** @param {number} start @param {number} end */
-  function formatUtcRange(start, end) {
+  
+  function formatUtcRange(start: number, end: number) {
     const from = new Date(start);
     const to = new Date(end);
     const fromDay = `${MONTHS[from.getUTCMonth()]} ${from.getUTCDate()}`;
@@ -80,8 +82,8 @@ function createPresenter(options = {}) {
     return `${fromDay}, ${utcClock(start)} – ${toDay}, ${utcClock(end)} UTC`;
   }
 
-  /** @param {number} start @param {number} end */
-  function formatLocalRange(start, end) {
+  
+  function formatLocalRange(start: number, end: number) {
     const from = new Date(start);
     const to = new Date(end);
     const sameDay =
@@ -94,13 +96,13 @@ function createPresenter(options = {}) {
     return `${formatLocal(start)} – ${formatLocal(end)}`;
   }
 
-  /** @param {number} start @param {number} end */
-  function windowRangeText(start, end) {
+  
+  function windowRangeText(start: number, end: number) {
     return `${formatLocalRange(start, end)} (${formatUtcRange(start, end)})`;
   }
 
-  /** @param {any} info */
-  function displayName(info) {
+  
+  function displayName(info: any) {
     const model = info.model;
     if (model && model.name && model.name !== model.modelId) return model.name;
     if (info.modelEntry && info.modelEntry.name) return info.modelEntry.name;
@@ -110,12 +112,8 @@ function createPresenter(options = {}) {
     return model ? model.modelId : "Peak Usage";
   }
 
-  /**
-   * @param {{ start: number, end: number, peak: boolean }} window
-   * @param {number} now
-   * @param {string} label
-   */
-  function windowText(window, now, label) {
+  
+  function windowText(window: { start: number, end: number, peak: boolean }, now: number, label: string) {
     if (!window) return null;
     const starts = formatRemaining(window.start - now);
     const lasts = formatRemaining(window.end - window.start);
@@ -126,27 +124,20 @@ function createPresenter(options = {}) {
     };
   }
 
-  /**
-   * @param {{ start: number, end: number, peak: boolean }} window
-   * @param {number} now
-   * @param {string} label
-   */
-  function windowToastText(window, now, label) {
+  
+  function windowToastText(window: { start: number, end: number, peak: boolean }, now: number, label: string) {
     return `${label} starts in ${formatRemaining(window.start - now)} and lasts ${formatRemaining(window.end - window.start)} — ${windowRangeText(window.start, window.end)}.`;
   }
 
-  /**
-   * @param {any} info
-   * @param {number} now
-   */
-  function nextWindowText(info, now) {
+  
+  function nextWindowText(info: any, now: number) {
     const window = schedule.nextOppositeWindow(info.rule, now);
     if (!window) return null;
     return windowText(window, now, window.peak ? "Next peak window" : "Next off-peak window");
   }
 
-  /** @param {any} info @param {number} now */
-  function nextChangeText(info, now) {
+  
+  function nextChangeText(info: any, now: number) {
     const next = info.state.next;
     if (!next) return "No schedule change is listed for this model.";
     const relative = formatRemaining(next.at - now);
@@ -156,8 +147,8 @@ function createPresenter(options = {}) {
     return `Rate changes from ${formatFactor(next.fromFactor)} to ${formatFactor(next.factor)} in ${relative} — ${when}.`;
   }
 
-  /** @param {number} ms */
-  function ageText(ms) {
+  
+  function ageText(ms: number) {
     if (ms < 60_000) return "checked just now";
     const minutes = Math.floor(ms / 60_000);
     if (minutes < 60) return `checked ${minutes} min ago`;
@@ -165,11 +156,8 @@ function createPresenter(options = {}) {
     return `checked ${hours}h ${minutes % 60}m ago`;
   }
 
-  /**
-   * @param {any} info
-   * @param {number} now
-   */
-  function scheduledTitle(info, now) {
+  
+  function scheduledTitle(info: any, now: number) {
     const name = displayName(info);
     const state = info.state;
     let text = state.peak
@@ -186,8 +174,8 @@ function createPresenter(options = {}) {
     return text;
   }
 
-  /** @param {any} info */
-  function unknownTitle(info) {
+  
+  function unknownTitle(info: any) {
     const name = displayName(info);
     const source = info.source;
     const entry = info.cacheEntry;
@@ -203,17 +191,17 @@ function createPresenter(options = {}) {
     return text;
   }
 
-  /** @param {any} plan */
-  function openRouterStateText(plan) {
+  
+  function openRouterStateText(plan: any) {
     if (plan.kind === "all-peak-same") return `Peak usage ${formatFactor(plan.factor)}`;
     if (plan.kind === "all-peak-varies") return "Peak usage varies";
     if (plan.kind === "mixed") return "Peak usage possible";
     return "Off-peak";
   }
 
-  /** @param {any} plan */
-  function openRouterStateDetail(plan) {
-    const peakCount = plan.timed.filter((/** @type {any} */ ep) => ep.state.peak).length;
+  
+  function openRouterStateDetail(plan: any) {
+    const peakCount = plan.timed.filter((ep: any) => ep.state.peak).length;
     if (plan.kind === "all-peak-same") {
       return `All ${plan.total} listed endpoints are currently in peak windows (${formatFactor(plan.factor)} the off-peak rates).`;
     }
@@ -235,8 +223,8 @@ function createPresenter(options = {}) {
     return "No listed endpoint is currently in a peak window.";
   }
 
-  /** @param {any} plan */
-  function openRouterWindowHeading(plan) {
+  
+  function openRouterWindowHeading(plan: any) {
     if (!plan.nextWindow) return "Next window";
     if (plan.anyPeakNow) {
       return plan.kind === "mixed" ? "Next all-off-peak window" : "Next off-peak window";
@@ -244,21 +232,21 @@ function createPresenter(options = {}) {
     return plan.alignedNext ? "Next peak window" : "Next possible peak window";
   }
 
-  /** @param {any} plan @param {number} now */
-  function openRouterNextWindowText(plan, now) {
+  
+  function openRouterNextWindowText(plan: any, now: number) {
     if (!plan.nextWindow) return null;
     return windowText(plan.nextWindow, now, openRouterWindowHeading(plan));
   }
 
-  /** @param {any} plan @param {number} now */
-  function openRouterWindowToast(plan, now) {
+  
+  function openRouterWindowToast(plan: any, now: number) {
     if (!plan.nextWindow) return "";
     const heading = openRouterWindowHeading(plan);
     return ` ${windowToastText(plan.nextWindow, now, heading)}`;
   }
 
-  /** @param {any} info @param {number} now */
-  function openRouterTitle(info, now) {
+  
+  function openRouterTitle(info: any, now: number) {
     const plan = info.plan;
     let text = `${displayName(info)}: ${openRouterStateText(plan)} on OpenRouter. ${openRouterStateDetail(plan)}`;
     if (plan.nextWindow) {
@@ -267,15 +255,15 @@ function createPresenter(options = {}) {
     return text;
   }
 
-  /** @param {any} endpoint */
-  function endpointCurrentPrice(endpoint) {
+  
+  function endpointCurrentPrice(endpoint: any) {
     const levels = endpoint.rule.pricesByFactor || {};
     const key = String(endpoint.state.factor);
     return levels[key] || levels[endpoint.state.peak ? String(endpoint.rule.maxFactor) : "1"] || endpoint.price;
   }
 
-  /** @param {string} label @param {any} price */
-  function rateLine(label, price) {
+  
+  function rateLine(label: string, price: any) {
     const parts = [
       `Input ${formatUsd(price.input)}`,
       `Cached input ${formatUsd(price.cacheRead)}`,
@@ -285,8 +273,8 @@ function createPresenter(options = {}) {
     return `${label}: ${parts.join(" · ")} per 1M tokens`;
   }
 
-  /** @param {any} price @param {number} factor */
-  function scaledPrice(price, factor) {
+  
+  function scaledPrice(price: any, factor: number) {
     return {
       input: price.input * factor,
       output: price.output * factor,
@@ -295,8 +283,8 @@ function createPresenter(options = {}) {
     };
   }
 
-  /** @param {any} info */
-  function pricesFor(info) {
+  
+  function pricesFor(info: any) {
     const offpeak = info.modelEntry.price;
     return {
       offpeak,
@@ -305,10 +293,10 @@ function createPresenter(options = {}) {
     };
   }
 
-  /** @param {any} plan */
-  function openRouterEndpointRows(plan) {
-    /** @type {{ key: string, stateLine: string, rateLine: string, windowsLine: string }[]} */
-    const rows = [];
+  
+  function openRouterEndpointRows(plan: any) {
+    
+    const rows: { key: string, stateLine: string, rateLine: string, windowsLine: string }[] = [];
     for (let index = 0; index < plan.timed.length; index++) {
       const endpoint = plan.timed[index];
       const redundantTag = endpoint.tag.toLowerCase() === endpoint.providerName.toLowerCase();
@@ -326,23 +314,23 @@ function createPresenter(options = {}) {
     return rows;
   }
 
-  /** @param {any} plan */
-  function flatEndpointsLine(plan) {
+  
+  function flatEndpointsLine(plan: any) {
     if (plan.flat.length === 0) return "";
-    const names = Array.from(new Set(plan.flat.map((/** @type {any} */ item) => item.providerName)));
+    const names = Array.from(new Set(plan.flat.map((item: any) => item.providerName)));
     return `Flat endpoints (${plan.flat.length})${names.length ? `: ${names.join(", ")}` : ""}`;
   }
 
-  /** @param {any} entry @param {number} now */
-  function freshnessText(entry, now) {
+  
+  function freshnessText(entry: any, now: number) {
     if (!entry.fetchedAt) return "";
     return ageText(Math.max(0, now - entry.fetchedAt));
   }
 
-  /** @param {any} info @param {number} now */
-  function sourceNotes(info, now) {
-    /** @type {{ key: string, text: string, tone: "weak" | "danger" }[]} */
-    const notes = [];
+  
+  function sourceNotes(info: any, now: number) {
+    
+    const notes: { key: string, text: string, tone: "weak" | "danger" }[] = [];
     const source = info.source;
     const entry = info.cacheEntry;
     if (!source || !entry) return notes;
@@ -366,13 +354,8 @@ function createPresenter(options = {}) {
     return notes;
   }
 
-  /**
-   * Off-peak is a quiet cue: show the green pill only when the next peak
-   * window begins within an hour. Further out, keep the pill hidden.
-   * @param {any} info
-   * @param {number} now
-   */
-  function isOffpeakPillVisible(info, now) {
+  /** Off-peak is a quiet cue: show the green pill only when the next peak window begins within an hour. Further out, keep the pill hidden. */
+  function isOffpeakPillVisible(info: any, now: number) {
     if (info.kind !== "scheduled" || info.state.peak) return false;
     const nextPeak = schedule.nextOppositeWindow(info.rule, now);
     if (!nextPeak || !nextPeak.peak) return false;
@@ -380,12 +363,8 @@ function createPresenter(options = {}) {
     return remaining >= 0 && remaining <= OFFPEAK_LEAD_MS;
   }
 
-  /**
-   * @param {any} info
-   * @param {number} now
-   * @returns {{ label: string, tone: "warning" | "success", title: string } | null}
-   */
-  function pillFor(info, now) {
+  
+  function pillFor(info: any, now: number): { label: string, tone: "warning" | "success", title: string } | null {
     if (info.kind === "unknown") {
       return {
         label: "Peak usage unknown",
@@ -423,13 +402,8 @@ function createPresenter(options = {}) {
     };
   }
 
-  /**
-   * Toast content for commands/diagnostics.
-   * @param {any} info
-   * @param {number} now
-   * @returns {{ title: string, description: string, variant: "error" | "default", tone: "error" | "warning" | "success" | "info" }}
-   */
-  function toastFor(info, now) {
+  /** Toast content for commands/diagnostics. */
+  function toastFor(info: any, now: number): { title: string, description: string, variant: "error" | "default", tone: "error" | "warning" | "success" | "info" } {
     if (info.kind === "unknown") {
       return {
         title: "Peak usage unknown",
@@ -441,7 +415,7 @@ function createPresenter(options = {}) {
     if (info.kind === "openrouter") {
       const plan = info.plan;
       let title = "Off-peak pricing";
-      let tone = /** @type {"warning" | "success" | "info"} */ ("info");
+      let tone =  ("info" as "warning" | "success" | "info");
       if (plan.kind === "all-peak-same") {
         title = `Peak usage ${formatFactor(plan.factor)}`;
         tone = "warning";
@@ -533,26 +507,18 @@ function createPresenter(options = {}) {
     };
   }
 
-  /**
-   * @typedef {{ text: string, tone?: "base" | "weak" | "warning" | "success" | "danger", kind?: "heading" | "subheading" | "value" | "text" | "weak" }} DetailLine
-   */
+  
 
-  /**
-   * @param {DetailLine[]} lines
-   * @param {any} windowTextValue
-   */
-  function pushWindowLines(lines, windowTextValue) {
+  
+  function pushWindowLines(lines: DetailLine[], windowTextValue: any) {
     if (!windowTextValue) return;
     lines.push({ text: windowTextValue.heading, kind: "subheading" });
     lines.push({ text: windowTextValue.summary });
     lines.push({ text: windowTextValue.range, kind: "weak" });
   }
 
-  /**
-   * @param {DetailLine[]} lines
-   * @param {any} plan
-   */
-  function pushEndpointLines(lines, plan) {
+  
+  function pushEndpointLines(lines: DetailLine[], plan: any) {
     const rows = openRouterEndpointRows(plan);
     if (rows.length > 0) {
       lines.push({ text: "Timed endpoints", kind: "subheading" });
@@ -566,22 +532,18 @@ function createPresenter(options = {}) {
     if (flat) lines.push({ text: flat, kind: "weak" });
   }
 
-  /**
-   * Structured detail content for the TUI dialog (mirrors the GUI popover).
-   * @param {any} info
-   * @param {number} now
-   */
-  function detailFor(info, now) {
-    /** @type {DetailLine[]} */
-    const lines = [];
+  /** Structured detail content for the TUI dialog (mirrors the GUI popover). */
+  function detailFor(info: any, now: number) {
+    
+    const lines: DetailLine[] = [];
     const hasSourceHeader = info.kind === "scheduled" || info.kind === "openrouter" || info.kind === "unknown";
     const title = hasSourceHeader
       ? `${info.source.label} pricing`
       : info.source
         ? `${info.source.label} pricing`
         : "Peak Usage";
-    /** @type {string | null} */
-    let subtitle = null;
+    
+    let subtitle: string | null = null;
     if (hasSourceHeader) {
       subtitle = `${displayName(info)} · ${info.model.providerId}/${info.model.modelId}`;
     } else if (info.model) {

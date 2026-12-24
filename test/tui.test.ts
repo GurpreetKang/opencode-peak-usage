@@ -3,6 +3,7 @@
 // storage, clocks, and fetch.
 import { mock } from "bun:test";
 import { For, Show, createSignal } from "solid-js";
+import * as C from "../gui/shared/catalog.js";
 
 type ModelRef = { providerID: string; modelID: string; variant?: string };
 
@@ -41,7 +42,7 @@ mock.module("@opentui/solid/jsx-runtime", () => ({
 
 const { default: tui } = await import("../tui/index.tsx");
 
-const C = require("../gui/shared/catalog.js") as typeof import("../gui/shared/catalog.js");
+
 
 const realNow = Date.now;
 let now = Date.parse("2026-12-23T02:30:00Z"); // Wednesday, inside 01:00–04:00 UTC peak

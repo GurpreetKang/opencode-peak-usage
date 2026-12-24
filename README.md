@@ -167,54 +167,59 @@ Other Go and OpenRouter models with no time-based pricing hide the pill.
 - OpenCode Desktop 2.6.6 or later (GUI plugin contract `1.22`; verified with Desktop 2.6.7), or OpenCode TUI 2.6.6 or later (verified with CLI `2.6.7` and `@opencode/plugin` `2.6.7`).
 - The `network` capability for the Desktop GUI part, used only for public `GET` requests to the active provider's catalog or the selected OpenRouter model's endpoint list. The TUI part makes the same public `GET` requests using the host runtime's `fetch`. No credentials or user data are sent.
 - The TUI part uses the host's Solid and OpenTUI modules (`@opentui/core`, `@opentui/solid`, `solid-js`); these are optional peer dependencies provided by OpenCode.
+- The plugin source is TypeScript (`gui/init.ts`, `gui/shared/*.ts`, `tui/index.tsx`, `server.ts`), loaded directly by OpenCode without a build step. Bun is required only for development checks/tests.
 
 ## Files
 
 ```text
-server.mjs            minimal server entry so opencode.json loads the package and exposes the TUI part
+server.ts             minimal server entry so opencode.json loads the package and exposes the TUI part
 AGENTS.md             contributor/agent invariants, architecture, verification workflow
 gui/
 ├── plugin.toml       Desktop manifest: id peak-usage, contract 1.22, network, two stores
-├── init.js           Desktop host wiring: pill, popover/endpoint view, command, minute timer, events
-├── shared/           host-free ESM modules shared by Desktop and TUI (package.json sets type=module)
-│   ├── engine.js     cache/refresh/status engine
-│   ├── present.js    labels, titles, rates, windows, endpoint rows and detail lines
-│   ├── catalog.js    Go catalog + OpenRouter per-model endpoint parsing/cache validation, formatting
-│   └── schedule.js   Go multiplier rules, OpenRouter per-endpoint override rules, aggregation, next-window spans
+├── init.ts           Desktop host wiring: pill, popover/endpoint view, command, minute timer, events
+├── shared/           host-free TypeScript modules shared by Desktop and TUI
+│   ├── types.ts      shared catalog, schedule, cache, engine and presentation types
+│   ├── engine.ts     cache/refresh/status engine
+│   ├── present.ts    labels, titles, rates, windows, endpoint rows and detail lines
+│   ├── catalog.ts    Go catalog + OpenRouter per-model endpoint parsing/cache validation, formatting
+│   └── schedule.ts   Go multiplier rules, OpenRouter per-endpoint override rules, aggregation, next-window spans
 ├── icons/clock.svg   Pill icon
 └── tsconfig.json     Host GUI type checking
 tui/
 ├── index.tsx         TUI footer pill, pricing dialog, /peak-usage command, minute timer, storage/fetch wiring
 └── tsconfig.json     TUI type checking
 scripts/
-├── check.js          Manifest, export, version, store, icon, and syntax checks
-└── check-loaders.js  Real temp Desktop GUI + TUI loader smoke tests
+├── check.ts          Manifest, export, version, store, icon, and TypeScript source checks
+└── check-loaders.ts  Real temp Desktop GUI + TUI loader smoke tests
 test/
-├── catalog.test.js   Go catalog and OpenRouter endpoint parsing, cache validation, URL formatting
-├── schedule.test.js  Go rules, OpenRouter endpoint rules/classification, next-window spans
-├── gui.test.js       Mocked Desktop host integration tests (timer alignment, fetch, unknown state, popovers, OpenRouter labels)
+├── catalog.test.ts   Go catalog and OpenRouter endpoint parsing, cache validation, URL formatting
+├── schedule.test.ts  Go rules, OpenRouter endpoint rules/classification, next-window spans
+├── gui.test.ts       Mocked Desktop host integration tests (timer alignment, fetch, unknown state, popovers, OpenRouter labels)
 └── tui.test.ts       Mocked TUI host integration tests (footer pill, dialog, commands, storage, OpenRouter labels, cleanup)
 README.md
 LICENSE
 package.json
+tsconfig.json         Server entry and scripts type checking
 ```
 
-There is no build step; Desktop loads `gui/init.js` directly and OpenCode loads the TUI entry `tui/index.tsx`. `server.mjs` is an empty server entry that lets an `opencode.json` plugin entry expose the TUI part. See `AGENTS.md` for the invariants contributors must preserve.
+There is no build step; OpenCode loads the TypeScript sources directly: Desktop loads `gui/init.ts`, the TUI loads `tui/index.tsx`, and `server.ts` is an empty server entry that lets an `opencode.json` plugin entry expose the TUI part. See `AGENTS.md` for the invariants contributors must preserve.
 
 ## Development
 
+Requires Bun for the TypeScript checks, tests, and scripts (the published plugin does not require Bun at runtime).
+
 ```sh
 npm install
-npm run verify      # check, GUI + TUI typechecks, node tests, Bun TUI test, temp GUI + TUI loader smoke tests
+npm run verify      # checks, typechecks, Bun unit/GUI tests, TUI test, temp GUI + TUI loader smoke tests
 ```
 
 Run checks individually:
 
 ```sh
-npm run check
-npm run typecheck
-npm test            # Node unit + Desktop GUI integration tests
-npm run test:tui    # Bun TUI integration test (bun --conditions=browser)
+npm run check         # manifest/export/entry/TypeScript source checks
+npm run typecheck     # GUI, TUI, test, server, and script TypeScript checks
+npm test              # Bun unit + Desktop GUI integration tests (node:test under Bun)
+npm run test:tui      # Bun TUI integration test (bun --conditions=browser)
 npm run test:loaders  # real Desktop GUI + TUI loader checks in temporary instances
 ```
 

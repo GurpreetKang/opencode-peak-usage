@@ -9,14 +9,14 @@ using the same live catalogs and no hardcoded pricing data.
 ## Design
 
 - Extract host-independent catalog cache, refresh, TTL/retry, status and
-  presentation logic from `gui/init.js` into shared CommonJS modules:
-  - `gui/shared/engine.js`: sources, cache entries, persistence, refresh dedupe,
+  presentation logic from `gui/init.ts` into shared TypeScript modules:
+  - `gui/shared/engine.ts`: sources, cache entries, persistence, refresh dedupe,
     `statusForModel`, `maybeRefresh`, `refreshForModel`.
-  - `gui/shared/present.js`: labels, tones, titles, rates, window text, endpoint rows,
+  - `gui/shared/present.ts`: labels, tones, titles, rates, window text, endpoint rows,
     freshness/source notes, toast content, detail sections.
-- Keep `gui/shared/catalog.js` and `gui/shared/schedule.js` as the pure parsing/evaluation
+- Keep `gui/shared/catalog.ts` and `gui/shared/schedule.ts` as the pure parsing/evaluation
   modules shared by both parts.
-- Refactor `gui/init.js` to consume the engine/presenter while preserving every
+- Refactor `gui/init.ts` to consume the engine/presenter while preserving every
   existing pill, popover, command and timing behavior.
 - Add `tui/index.tsx` exported as `./tui` via `@opencode/plugin/tui`:
   - Solid reactivity for the selected model (`context.ui.model.current()`),
@@ -38,9 +38,9 @@ using the same live catalogs and no hardcoded pricing data.
   - Add TUI peer dependencies (`@opentui/core`, `@opentui/solid`, `solid-js`)
     as optional peers and matching dev dependencies for typechecking.
   - Add `tui/tsconfig.json` and include it in `npm run typecheck`.
-  - Extend `scripts/check.js` to require the TUI export/entry and keep version
+  - Extend `scripts/check.ts` to require the TUI export/entry and keep version
     sync checks.
-- Tests: add `test/tui.test.js` covering engine/presenter behavior and the TUI
+- Tests: add `test/tui.test.ts` covering engine/presenter behavior and the TUI
   status/refresh/storage flow with fake host/time/fetch. Keep existing GUI
   tests passing unchanged.
 - Docs: update README (TUI install, cue, command, detail dialog, timing),

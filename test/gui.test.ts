@@ -2,12 +2,10 @@
 // UTC so assertions do not depend on the test runner's timezone.
 process.env.TZ = "UTC";
 
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const Module = require("node:module");
-const path = require("node:path");
-
-const C = require("../gui/shared/catalog.js");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mock } from "bun:test";
+import * as C from "../gui/shared/catalog.js";
 
 // ---- host module mocks -----------------------------------------------------
 
@@ -30,18 +28,9 @@ const uiMock = new Proxy(
   },
 );
 
-const originalLoad = Module._load;
-Module._load = function load(request, parent, isMain) {
-  if (request === "@opencode/plugin") {
-    return { defineWindow: (setup) => setup };
-  }
-  if (request === "@opencode/ui") {
-    return uiMock;
-  }
-  return originalLoad.call(this, request, parent, isMain);
-};
-const setup = require(path.join(__dirname, "..", "gui", "init.js"));
-Module._load = originalLoad;
+mock.module("@opencode/plugin", () => ({ default: { defineWindow: (setup: unknown) => setup } }));
+mock.module("@opencode/ui", () => ({ default: uiMock }));
+const { default: setup } = (await import("../gui/init.ts")) as unknown as { default: (ctx: any) => void };
 
 // ---- fake host -------------------------------------------------------------
 
@@ -242,10 +231,18 @@ const flush = async () => {
   await new Promise((resolve) => setImmediate(resolve));
 };
 
+type HarnessOptions = {
+  now?: number;
+  storeData?: Record<string, any>;
+  model?: any;
+  session?: any;
+  routed?: any;
+};
+
 /**
  * Install a shared fake scheduler, create one plugin setup, and return helpers.
  */
-function createHarness(options = {}) {
+function createHarness(options: HarnessOptions = {}) {
   let now = options.now ?? Date.parse("2026-12-23T02:30:00Z"); // Wednesday, in peak window
   const storeData = { ...(options.storeData || {}) };
   let currentModel =
@@ -260,7 +257,7 @@ function createHarness(options = {}) {
   /** @type {any[]} */
   const toasts = [];
   /** @type {any[]} */
-  const commands = {};
+  const commands: Record<string, any> = {};
   /** @type {any[]} */
   const createdSignals = [];
   /** @type {any} */
@@ -273,7 +270,7 @@ function createHarness(options = {}) {
   /** @type {any[]} */
   const unhandled = [];
 
-  globalThis.task = {
+  (globalThis as any).task = {
     spawn(callback) {
       try {
         const result = callback();

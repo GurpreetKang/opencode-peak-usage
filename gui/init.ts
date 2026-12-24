@@ -16,21 +16,33 @@
 //
 // No peak pricing data is hardcoded. Each provider cache is persistent and
 // refreshed lazily with a 10-minute TTL and 60-second failure retry gate. The
-// host-agnostic cache/evaluation lives in ./engine.js and text formatting in
-// ./present.js so the TUI part uses the same behavior.
-
-"use strict";
-
-const plugin = require("@opencode/plugin");
-const ui = require("@opencode/ui");
-const { formatFactor } = require("./shared/catalog.js");
-const { formatWindows } = require("./shared/schedule.js");
-const { MINUTE_GUARD_MS, MINUTE_MS, SOURCE_DEFS, createEngine } = require("./shared/engine.js");
-const { createPresenter } = require("./shared/present.js");
+// host-agnostic cache/evaluation lives in ./shared/engine.ts and text formatting in
+// ./shared/present.ts so the TUI part uses the same behavior.
+import plugin from "@opencode/plugin";
+import ui from "@opencode/ui";
+import { formatFactor } from "./shared/catalog.js";
+import { formatWindows } from "./shared/schedule.js";
+import { MINUTE_GUARD_MS, MINUTE_MS, SOURCE_DEFS, createEngine } from "./shared/engine.js";
+import { createPresenter } from "./shared/present.js";
+import type {
+  ModelStatus,
+  OpenRouterPlan,
+  PriceVector,
+  ResolvedModel,
+  Source,
+  WindowDisplay,
+} from "./shared/types.js";
 
 const ICON = "peak-usage:clock";
 
-module.exports = plugin.defineWindow((ctx) => {
+type SourcedStatus = Extract<ModelStatus, { source: Source }>;
+type ScheduledStatus = Extract<ModelStatus, { kind: "scheduled" }>;
+type OpenRouterStatus = Extract<ModelStatus, { kind: "openrouter" }>;
+type UnknownStatus = Extract<ModelStatus, { kind: "unknown" }>;
+type UnavailableStatus = Exclude<ModelStatus, ScheduledStatus | OpenRouterStatus | UnknownStatus>;
+type StoreHandle = { Get(): unknown; Set(value: unknown): void };
+
+export default plugin.defineWindow((ctx) => {
   const Composer = ctx.GetService("Composer");
   const Sessions = ctx.GetService("Sessions");
   const Server = ctx.GetService("Server");
@@ -56,16 +68,21 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   const presenter = createPresenter({
-    formatDate: (ms, style) => I18n.Date(ms, style),
+    formatDate: (ms: number, style: "monthDayTime" | "time") => I18n.Date(ms, style),
   });
 
-  /** @type {Map<string, any>} */
-  const storeHandles = new Map(SOURCE_DEFS.map((def) => [def.storeName, Store.Value(def.storeName, null)]));
+  
+  const storeHandles: Map<string, StoreHandle> = new Map(
+    SOURCE_DEFS.map((def) => [
+      def.storeName,
+      Store.Value(def.storeName, null) as StoreHandle,
+    ]),
+  );
 
   const engine = createEngine({
     now: nowMs,
-    fetchAsync: (request) => Http.FetchAsync(request),
-    readStore: (name) => {
+    fetchAsync: (request: { url: string; method: "GET"; headers: Record<string, string>; timeoutSec: number }) => Http.FetchAsync(request),
+    readStore: (name: string) => {
       try {
         const handle = storeHandles.get(name);
         return handle ? handle.Get() : null;
@@ -73,35 +90,19 @@ module.exports = plugin.defineWindow((ctx) => {
         return null;
       }
     },
-    writeStore: (name, value) => {
+    writeStore: (name: string, value: unknown) => {
       const handle = storeHandles.get(name);
       if (handle) handle.Set(value);
     },
     onChange: () => invalidate(),
   });
 
-  /**
-   * @typedef {{ providerId: string, modelId: string, name: string }} ResolvedModel
-   * @typedef {{ kind: "no-model" }
-   *   | { kind: "unsupported-provider", model: ResolvedModel }
-   *   | { kind: "no-catalog", model: ResolvedModel, source: any, cacheEntry: any }
-   *   | { kind: "unknown", model: ResolvedModel, source: any, cacheEntry: any, cached: any }
-   *   | { kind: "unknown-model", model: ResolvedModel, source: any, cacheEntry: any }
-   *   | { kind: "flat", model: ResolvedModel, source: any, cacheEntry: any, modelEntry?: any, rule?: any }
-   *   | { kind: "unsupported", model: ResolvedModel, source: any, cacheEntry: any, rule: { reason: string } }
-   *   | { kind: "scheduled", model: ResolvedModel, source: any, cacheEntry: any, modelEntry: any, rule: any, state: any }
-   *   | { kind: "openrouter", model: ResolvedModel, source: any, cacheEntry: any, plan: any }} ModelStatus
-   */
+  
 
   const displayName = presenter.displayName;
 
-  /**
-   * Resolve the model shown for this pill. The composer is live truth; session
-   * records are the fallback while a model pick is still being committed.
-   * @param {string} [sessionId]
-   * @returns {ResolvedModel | null}
-   */
-  function resolveModel(sessionId) {
+  /** Resolve the model shown for this pill. The composer is live truth; session records are the fallback while a model pick is still being committed. */
+  function resolveModel(sessionId?: string): ResolvedModel | null {
     let providerId = "";
     let modelId = "";
     let name = "";
@@ -146,21 +147,15 @@ module.exports = plugin.defineWindow((ctx) => {
     return { providerId, modelId, name };
   }
 
-  /**
-   * @param {string} [sessionId]
-   * @param {number} [now]
-   * @returns {ModelStatus}
-   */
-  function currentStatus(sessionId, now = nowMs()) {
+  
+  function currentStatus(sessionId?: string, now: number = nowMs()): ModelStatus {
     const model = resolveModel(sessionId);
     if (!model) return { kind: "no-model" };
-    return /** @type {ModelStatus} */ (engine.statusForModel(model, now));
+    return  (engine.statusForModel(model, now) as ModelStatus);
   }
 
-  /**
-   * @param {{ heading: string, summary: string, range: string } | null} text
-   */
-  function windowNodesFromText(text) {
+  
+  function windowNodesFromText(text: WindowDisplay | null): UiNode[] {
     if (!text) return [];
     return [
       ui.text(text.heading, {
@@ -183,22 +178,19 @@ module.exports = plugin.defineWindow((ctx) => {
     ];
   }
 
-  /** @param {any} info @param {number} now */
-  function nextWindowNodes(info, now) {
+  
+  function nextWindowNodes(info: ModelStatus, now: number): UiNode[] {
     return windowNodesFromText(presenter.nextWindowText(info, now));
   }
 
   // ---- OpenRouter endpoint-aware presentation ------------------------------
 
-  /** @param {any} plan @param {number} now */
-  function openRouterWindowNodes(plan, now) {
+  function openRouterWindowNodes(plan: OpenRouterPlan, now: number): UiNode[] {
     return windowNodesFromText(presenter.openRouterNextWindowText(plan, now));
   }
 
-  /** @param {any} plan */
-  function openRouterEndpointNodes(plan) {
-    /** @type {any[]} */
-    const nodes = [];
+  function openRouterEndpointNodes(plan: OpenRouterPlan): UiNode[] {
+    const nodes: UiNode[] = [];
     const rows = presenter.openRouterEndpointRows(plan);
     if (rows.length > 0) {
       nodes.push(
@@ -245,33 +237,28 @@ module.exports = plugin.defineWindow((ctx) => {
     return nodes;
   }
 
-  /** @param {any} info */
-  function unknownTitleFor(info) {
+  
+  function unknownTitleFor(info: UnknownStatus): string {
     return presenter.unknownTitle(info);
   }
 
-  /** @param {any} info */
-  function titleFor(info) {
+  function titleFor(info: ScheduledStatus): string {
     return presenter.scheduledTitle(info, nowMs());
   }
 
-  /** @param {any} info @param {number} now */
-  function openRouterTitleFor(info, now) {
+  function openRouterTitleFor(info: OpenRouterStatus, now: number): string {
     return presenter.openRouterTitle(info, now);
   }
 
-  /** @param {string} label @param {any} price */
-  function rateLine(label, price) {
+  function rateLine(label: string, price: PriceVector): string {
     return presenter.rateLine(label, price);
   }
 
-  /** @param {any} info */
-  function pricesFor(info) {
+  function pricesFor(info: ScheduledStatus): ReturnType<typeof presenter.pricesFor> {
     return presenter.pricesFor(info);
   }
 
-  /** @param {any} info */
-  function popoverHeader(info) {
+  function popoverHeader(info: SourcedStatus): UiNode[] {
     return [
       ui.text(`${info.source.label} pricing`, {
         key: "heading",
@@ -287,9 +274,9 @@ module.exports = plugin.defineWindow((ctx) => {
     ];
   }
 
-  /** @param {any} info */
-  function sourceNotes(info) {
-    return presenter.sourceNotes(info, nowMs()).map((note) =>
+  
+  function sourceNotes(info: ModelStatus): UiNode[] {
+    return presenter.sourceNotes(info, nowMs()).map((note: { key: string; text: string; tone: "weak" | "danger" }) =>
       ui.text(note.text, {
         key: note.key,
         size: 11,
@@ -299,11 +286,7 @@ module.exports = plugin.defineWindow((ctx) => {
     );
   }
 
-  /**
-   * @param {any} view
-   * @param {any} info
-   */
-  function popoverActions(view, info) {
+  function popoverActions(view: View, info: ModelStatus): UiNode {
     return ui.row({ key: "actions", gap: 8, align: "center" }, [
       ui.button({
         key: "refresh",
@@ -315,23 +298,20 @@ module.exports = plugin.defineWindow((ctx) => {
           try {
             Popover.Close();
           } catch {}
-          if (info && info.source && info.model) void engine.refreshEntry(info.source, info.model);
+          if (info.kind !== "no-model" && info.kind !== "unsupported-provider") {
+            void engine.refreshEntry(info.source, info.model);
+          }
         }),
       }),
     ]);
   }
 
-  /**
-   * @param {any} view
-   * @param {any} info
-   */
-  function scheduledPopover(view, info) {
+  function scheduledPopover(view: View, info: ScheduledStatus): UiNode {
     const now = nowMs();
     const state = info.state;
     const peak = state.peak;
     const prices = pricesFor(info);
-    /** @type {any[]} */
-    const children = popoverHeader(info);
+    const children: UiNode[] = popoverHeader(info);
 
     const detail = peak
       ? `Requests now use peak token prices (${formatFactor(state.factor)} the off-peak rates) against your Go usage allowance.`
@@ -386,17 +366,13 @@ module.exports = plugin.defineWindow((ctx) => {
     return ui.col({ gap: 8, w: "full", pad: 10 }, children);
   }
 
-  /**
-   * @param {any} view
-   * @param {any} info
-   */
-  function openRouterPopover(view, info) {
+  
+  function openRouterPopover(view: View, info: OpenRouterStatus): UiNode {
     const now = nowMs();
     const plan = info.plan;
     const stateText = presenter.openRouterStateText(plan);
     const peakish = stateText !== "Off-peak";
-    /** @type {any[]} */
-    const children = popoverHeader(info);
+    const children: UiNode[] = popoverHeader(info);
     children.push(
       ui.text("Current billing", {
         key: "billing-heading",
@@ -425,13 +401,9 @@ module.exports = plugin.defineWindow((ctx) => {
     return ui.col({ gap: 8, w: "full", pad: 10 }, children);
   }
 
-  /**
-   * @param {any} view
-   * @param {any} info
-   */
-  function unavailablePopover(view, info) {
-    /** @type {string[]} */
-    const lines = [];
+  
+  function unavailablePopover(view: View, info: UnavailableStatus): UiNode {
+    const lines: string[] = [];
     if (info.kind === "no-model") lines.push("No model is selected in this composer.");
     else if (info.kind === "unsupported-provider") {
       lines.push("The selected model is not an OpenCode Go or OpenRouter model.");
@@ -449,15 +421,15 @@ module.exports = plugin.defineWindow((ctx) => {
       lines.push(`${displayName(info)} has ${info.source.label} pricing rules this plugin cannot evaluate: ${info.rule.reason}`);
     }
 
-    /** @type {any[]} */
-    const children = [
-      ui.text(info.source ? `${info.source.label} pricing` : "Peak Usage", {
+    
+    const children: UiNode[] = [
+      ui.text("source" in info && info.source ? `${info.source.label} pricing` : "Peak Usage", {
         key: "heading",
         size: 15,
         weight: "semibold",
       }),
     ];
-    if (info.model) {
+    if ("model" in info && info.model) {
       children.push(
         ui.text(`${info.model.providerId}/${info.model.modelId}`, {
           key: "model",
@@ -475,17 +447,13 @@ module.exports = plugin.defineWindow((ctx) => {
     return ui.col({ gap: 8, w: "full", pad: 10 }, children);
   }
 
-  /**
-   * @param {any} view
-   * @param {any} info
-   */
-  function unknownPopover(view, info) {
+  
+  function unknownPopover(view: View, info: UnknownStatus): UiNode {
     const source = info.source;
     const cached = info.cached;
     const entry = info.cacheEntry;
     const now = nowMs();
-    /** @type {any[]} */
-    const children = popoverHeader(info);
+    const children: UiNode[] = popoverHeader(info);
     children.push(
       ui.text("Current billing", {
         key: "billing-heading",
@@ -586,8 +554,8 @@ module.exports = plugin.defineWindow((ctx) => {
   function buildSignature() {
     const now = nowMs();
     const info = currentStatus(undefined, now);
-    /** @type {string} */
-    let stateKey = info.kind;
+    
+    let stateKey: string = info.kind;
     if (info.kind === "scheduled") {
       const next = info.state.next;
       const visible = info.state.peak || presenter.isOffpeakPillVisible(info, now);
@@ -595,7 +563,7 @@ module.exports = plugin.defineWindow((ctx) => {
     } else if (info.kind === "openrouter") {
       const plan = info.plan;
       const timedKey = plan.timed
-        .map((/** @type {any} */ ep) => `${ep.tag}:${ep.state.peak ? "p" : "o"}:${ep.state.factor}`)
+        .map((ep) => `${ep.tag}:${ep.state.peak ? "p" : "o"}:${ep.state.factor}`)
         .join(",");
       const next = plan.nextWindow;
       stateKey = `openrouter:${plan.kind}:${plan.factor || ""}:${plan.factors.join(",")}:${next ? `${next.start}:${next.end}:${next.peak}` : ""}:${timedKey}:${plan.flat.length}`;
@@ -627,11 +595,8 @@ module.exports = plugin.defineWindow((ctx) => {
     engine.maybeRefresh(model);
   }
 
-  /**
-   * @param {string} sessionId
-   * @returns {any}
-   */
-  function showComposerPill(sessionId) {
+  
+  function showComposerPill(sessionId: string): ComposerPillView | null {
     const now = nowMs();
     const info = currentStatus(sessionId, now);
     const pill = presenter.pillFor(info, now);
@@ -644,11 +609,7 @@ module.exports = plugin.defineWindow((ctx) => {
     };
   }
 
-  /**
-   * @param {any} view
-   * @param {any} props
-   */
-  function renderComposerMenu(view, props) {
+  function renderComposerMenu(view: View, props: ComposerPillProps): UiNode | null | undefined {
     const info = currentStatus(props.sessionId);
     if (info.kind === "unknown") return unknownPopover(view, info);
     if (info.kind === "scheduled") return scheduledPopover(view, info);
@@ -656,11 +617,9 @@ module.exports = plugin.defineWindow((ctx) => {
     return unavailablePopover(view, info);
   }
 
-  /** @param {any} info */
-  function showToast(info) {
+  function showToast(info: ModelStatus) {
     const toast = presenter.toastFor(info, nowMs());
-    /** @type {any} */
-    const spec = {
+    const spec: ToastSpec = {
       title: toast.title,
       description: toast.description,
       icon: ICON,
@@ -693,11 +652,8 @@ module.exports = plugin.defineWindow((ctx) => {
     },
   });
 
-  /**
-   * @param {string} label
-   * @param {() => void} connect
-   */
-  const safeConnect = (label, connect) => {
+  
+  const safeConnect = (label: string, connect: () => void) => {
     try {
       connect();
     } catch (err) {

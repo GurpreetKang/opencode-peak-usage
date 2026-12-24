@@ -2,27 +2,26 @@
 //   - OpenCode Desktop GUI host via `--plugin-dir <root> --plugin-index`
 //   - OpenCode TUI CLI via a temporary config directory (interactive UI driven headlessly)
 //
-// These catch host-loader incompatibilities that mocked unit tests cannot
-// (e.g. CJS/ESM resolution or .mjs/.cjs extension rules).
+// These catch host-loader incompatibilities that mocked unit tests cannot.
 
-"use strict";
+import { spawn, spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const { spawn, spawnSync } = require("node:child_process");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
-
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tempBase = process.env.LOCALAPPDATA
   ? path.join(process.env.LOCALAPPDATA, "Temp", "opencode")
   : os.tmpdir();
 
-function makeTempDir(prefix) {
+function makeTempDir(prefix: string): string {
   fs.mkdirSync(tempBase, { recursive: true });
   return fs.mkdtempSync(path.join(tempBase, `${prefix}-`));
 }
 
-function findExecutable(candidates) {
+function findExecutable(candidates: (string | undefined | null)[]): string | null {
   for (const candidate of candidates) {
     if (!candidate) continue;
     try {
@@ -32,7 +31,7 @@ function findExecutable(candidates) {
   return null;
 }
 
-function findOnPath(names) {
+function findOnPath(names: string[]): string | null {
   const dirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
   const exts =
     process.platform === "win32"
@@ -127,7 +126,7 @@ function checkDesktop() {
   }
 }
 
-function renderScreen(raw, rows = 40, cols = 120) {
+function renderScreen(raw: string, rows = 40, cols = 120): string {
   const grid = Array.from({ length: rows }, () => Array(cols).fill(" "));
   let r = 0;
   let c = 0;
@@ -143,7 +142,7 @@ function renderScreen(raw, rows = 40, cols = 120) {
         const params = raw.slice(i + 2, j);
         const cmd = raw[j];
         i = j + 1;
-        const nums = params.split(";").map((n) => (n === "" ? 0 : Number(n)));
+        const nums = params.split(";").map((n: string) => (n === "" ? 0 : Number(n)));
         if (cmd === "H" || cmd === "f") {
           r = Math.max(0, (nums[0] || 1) - 1);
           c = Math.max(0, (nums[1] || 1) - 1);
@@ -215,6 +214,9 @@ function checkTui() {
   }
   const cfgDir = makeTempDir("peak-usage-tui-config");
   const cwd = makeTempDir("peak-usage-tui-cwd");
+  const dataDir = makeTempDir("peak-usage-tui-data");
+  const cacheDir = makeTempDir("peak-usage-tui-cache");
+  const stateDir = makeTempDir("peak-usage-tui-state");
   const markerPath = path.join(cwd, "peak-usage-tui-loaded");
   const configPath = path.join(cfgDir, "opencode.jsonc");
   fs.writeFileSync(
@@ -229,12 +231,12 @@ function checkTui() {
     ),
   );
 
-  return new Promise((resolve, reject) => {
+  return new Promise<{ skipped: boolean; screen?: string }>((resolve, reject) => {
     let output = "";
     let settled = false;
     let sawMarker = false;
-    let child;
-    const finish = (error) => {
+    let child: ChildProcess | undefined;
+    const finish = (error?: unknown) => {
       if (settled) return;
       settled = true;
       clearTimeout(hardTimeout);
@@ -250,19 +252,26 @@ function checkTui() {
       } catch {}
       cleanup();
       if (error) reject(error);
-      else resolve({ screen });
+      else resolve({ skipped: false, screen });
     };
     const cleanup = () => {
-      for (const dir of [cfgDir, cwd]) {
+      for (const dir of [cfgDir, cwd, dataDir, cacheDir, stateDir]) {
         try {
           fs.rmSync(dir, { recursive: true, force: true });
         } catch {}
       }
     };
     try {
-      child = spawn(exe, [], {
+      child = spawn(exe, ["--standalone"], {
         cwd,
-        env: { ...process.env, OPENCODE_CONFIG_DIR: cfgDir, PEAK_USAGE_TUI_LOAD_MARKER: markerPath },
+        env: {
+          ...process.env,
+          OPENCODE_CONFIG_DIR: cfgDir,
+          XDG_DATA_HOME: dataDir,
+          XDG_CACHE_HOME: cacheDir,
+          XDG_STATE_HOME: stateDir,
+          PEAK_USAGE_TUI_LOAD_MARKER: markerPath,
+        },
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
       });
@@ -271,13 +280,13 @@ function checkTui() {
       reject(err);
       return;
     }
-    child.stdout.on("data", (chunk) => {
+    child.stdout?.on("data", (chunk: Buffer) => {
       output += chunk.toString("utf8");
     });
-    child.stderr.on("data", (chunk) => {
+    child.stderr?.on("data", (chunk: Buffer) => {
       output += chunk.toString("utf8");
     });
-    child.on("error", (err) => finish(err));
+    child.on("error", (err: Error) => finish(err));
     const checkNow = () => {
       const screen = renderScreen(output);
       if (screen.includes("Plugin failed")) {
@@ -331,11 +340,7 @@ async function main() {
   if (failed) process.exit(1);
 }
 
-if (require.main === module) {
-  main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
-}
-
-module.exports = { renderScreen };
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

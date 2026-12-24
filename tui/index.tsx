@@ -1,26 +1,18 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui";
 import type { JSX } from "@opentui/solid";
-import type { SlotMap } from "@opencode/plugin/tui/context";
+import type { MouseEvent } from "@opentui/core";
+import type { Context, SlotMap } from "@opencode/plugin/tui/context";
 import { For, Show, createEffect, createMemo, createRoot, createSignal } from "solid-js";
 import { writeFileSync } from "node:fs";
 import { MINUTE_GUARD_MS, MINUTE_MS, createEngine } from "../gui/shared/engine.js";
 import { createPresenter } from "../gui/shared/present.js";
+import type { DetailLine, FetchRequest, FetchResponse, ModelStatus, ResolvedModel } from "../gui/shared/types.js";
 
 type SavedBox = { saved: unknown };
-type DetailLine = {
-  text: string;
-  tone?: "base" | "weak" | "warning" | "success" | "danger";
-  kind?: "heading" | "subheading" | "value" | "text" | "weak";
-};
 type TuiModel = { providerID: string; modelID: string; variant?: string };
 
-async function fetchAsync(request: {
-  url: string;
-  method: "GET";
-  headers: Record<string, string>;
-  timeoutSec: number;
-}) {
+async function fetchAsync(request: FetchRequest): Promise<FetchResponse> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutSec * 1000);
   try {
@@ -42,15 +34,17 @@ async function fetchAsync(request: {
   }
 }
 
-function modelFromSelected(current: TuiModel | undefined, context: any) {
+function modelFromSelected(
+  current: TuiModel | undefined,
+  context: Pick<Context, "location" | "data">,
+): ResolvedModel | null {
   if (!current) return null;
   let name = "";
   try {
     const list = context.location ? context.data.location.model.list(context.location) : undefined;
     const found =
-      list?.find(
-        (item: any) => item.providerID === current.providerID && item.modelID === current.modelID,
-      ) ?? list?.find((item: any) => item.modelID === current.modelID);
+      list?.find((item) => item.providerID === current.providerID && item.modelID === current.modelID) ??
+      list?.find((item) => item.modelID === current.modelID);
     if (found?.name) name = found.name;
   } catch {}
   return { providerId: current.providerID, modelId: current.modelID, name };
@@ -80,12 +74,7 @@ export default Plugin.define({
 
       const engine = createEngine({
         now: () => Date.now(),
-        fetchAsync: (request: {
-          url: string;
-          method: "GET";
-          headers: Record<string, string>;
-          timeoutSec: number;
-        }) => fetchAsync(request),
+        fetchAsync: (request: FetchRequest) => fetchAsync(request),
         readStore: (name: string) => {
           try {
             if (name === "catalog") return catalogStore.saved;
@@ -110,12 +99,12 @@ export default Plugin.define({
 
       const selected = createMemo(() => context.ui.model.current() as TuiModel | undefined);
 
-      const currentInfo = createMemo(() => {
+      const currentInfo = createMemo((): ModelStatus => {
         revision();
         const at = now();
         const model = modelFromSelected(selected(), context);
-        if (!model) return { kind: "no-model" } as any;
-        return engine.statusForModel(model, at) as any;
+        if (!model) return { kind: "no-model" };
+        return engine.statusForModel(model, at);
       });
 
       function maybeRefreshSelected() {
@@ -187,7 +176,7 @@ export default Plugin.define({
             </For>
             <box flexDirection="row" gap={2}>
               <box
-                onMouseUp={(e: any) => {
+                onMouseUp={(e: MouseEvent) => {
                   try {
                     if (e && typeof e.button === "number" && e.button !== 0) return;
                   } catch {}
@@ -197,7 +186,7 @@ export default Plugin.define({
                 <text fg={context.theme.text.feedback.success.base}>[ Refresh pricing ]</text>
               </box>
               <box
-                onMouseUp={(e: any) => {
+                onMouseUp={(e: MouseEvent) => {
                   try {
                     if (e && typeof e.button === "number" && e.button !== 0) return;
                   } catch {}
@@ -226,7 +215,7 @@ export default Plugin.define({
               <box
                 flexDirection="row"
                 gap={1}
-                onMouseUp={(e: any) => {
+                onMouseUp={(e: MouseEvent) => {
                   try {
                     if (e && typeof e.button === "number" && e.button !== 0) return;
                   } catch {}

@@ -1,10 +1,8 @@
 // Host-agnostic Peak Usage engine shared by the Desktop GUI and TUI parts.
 // Owns persistent catalog caches, lazy refresh/TTL/retry gating, and status
 // evaluation. No host UI APIs and no hardcoded peak pricing data.
-
-"use strict";
-
 import * as schedule from "./schedule.js";
+import type { CacheEntry, EngineOptions, ModelStatus, ResolvedModel, Source, SourceDef } from "./types.js";
 import {
   CACHE_VERSION,
   GO_CATALOG_URL,
@@ -27,32 +25,10 @@ const OFFPEAK_LEAD_MS = 60 * 60_000;
 const MINUTE_GUARD_MS = 20;
 const OPENROUTER_CACHE_MODELS = 12;
 
-/**
- * @typedef {{ providerId: string, modelId: string, name: string }} ResolvedModel
- * @typedef {{ kind: "go" | "openrouter", providerId: string, label: string, storeName: string, timeoutSec: number }} SourceDef
- * @typedef {{ data: any, fetchedAt: number, lastAttemptAt: number, fetching: boolean, inflight: Promise<boolean> | null, lastError: string, compiled: any, ruleCache: Map<string, any> }} CacheEntry
- * @typedef {SourceDef & { storeName: string, entries: Map<string, CacheEntry> }} Source
- * @typedef {{ ok: boolean, status: number, error?: string, json?: any, text?: string }} FetchResponse
- * @typedef {{
- *   now: () => number,
- *   fetchAsync: (request: { url: string, method: "GET", headers: Record<string, string>, timeoutSec: number }) => Promise<FetchResponse>,
- *   readStore: (name: string) => unknown,
- *   writeStore: (name: string, value: unknown) => void,
- *   onChange?: () => void,
- * }} EngineOptions
- * @typedef {{ kind: "no-model" }
- *   | { kind: "unsupported-provider", model: ResolvedModel }
- *   | { kind: "no-catalog", model: ResolvedModel, source: Source, cacheEntry: CacheEntry }
- *   | { kind: "unknown", model: ResolvedModel, source: Source, cacheEntry: CacheEntry, cached: ModelStatus }
- *   | { kind: "unknown-model", model: ResolvedModel, source: Source, cacheEntry: CacheEntry }
- *   | { kind: "flat", model: ResolvedModel, source: Source, cacheEntry: CacheEntry, modelEntry?: any, rule?: any }
- *   | { kind: "unsupported", model: ResolvedModel, source: Source, cacheEntry: CacheEntry, rule: { reason: string } }
- *   | { kind: "scheduled", model: ResolvedModel, source: Source, cacheEntry: CacheEntry, modelEntry: any, rule: any, state: any }
- *   | { kind: "openrouter", model: ResolvedModel, source: Source, cacheEntry: CacheEntry, plan: any }} ModelStatus
- */
 
-/** @type {SourceDef[]} */
-const SOURCE_DEFS = [
+
+
+const SOURCE_DEFS: SourceDef[] = [
   {
     kind: "go",
     providerId: GO_PROVIDER_ID,
@@ -69,8 +45,8 @@ const SOURCE_DEFS = [
   },
 ];
 
-/** @returns {CacheEntry} */
-function newCacheEntry() {
+
+function newCacheEntry(): CacheEntry {
   return {
     data: null,
     fetchedAt: 0,
@@ -83,10 +59,8 @@ function newCacheEntry() {
   };
 }
 
-/**
- * @param {EngineOptions} options
- */
-function createEngine(options) {
+
+function createEngine(options: EngineOptions) {
   const nowMs = options.now;
   const notify = () => {
     if (!options.onChange) return;
@@ -95,8 +69,8 @@ function createEngine(options) {
     } catch {}
   };
 
-  /** @param {string} name */
-  function readStore(name) {
+  
+  function readStore(name: string) {
     try {
       return options.readStore(name);
     } catch {
@@ -104,8 +78,8 @@ function createEngine(options) {
     }
   }
 
-  /** @type {Source[]} */
-  const sources = SOURCE_DEFS.map((def) => {
+  
+  const sources: Source[] = SOURCE_DEFS.map((def) => {
     const source = { ...def, entries: new Map() };
     const saved = readStore(def.storeName);
     if (def.kind === "go") {
@@ -129,18 +103,18 @@ function createEngine(options) {
         }
       }
     }
-    return /** @type {Source} */ (source);
+    return  (source as Source);
   });
-  /** @type {Map<string, Source>} */
-  const sourceByProvider = new Map(sources.map((source) => [source.providerId, source]));
+  
+  const sourceByProvider: Map<string, Source> = new Map(sources.map((source) => [source.providerId, source]));
 
-  /** @param {string} providerId */
-  function sourceForProvider(providerId) {
+  
+  function sourceForProvider(providerId: string) {
     return sourceByProvider.get(providerId) || null;
   }
 
-  /** @param {Source} source @param {ResolvedModel} model */
-  function cacheKeyFor(source, model) {
+  
+  function cacheKeyFor(source: Source, model: ResolvedModel) {
     if (source.kind === "go") return "";
     // OpenCode may prefix the provider id ("openrouter/openai/gpt-6"); the
     // OpenRouter model id itself is "author/slug". Strip the provider prefix
@@ -151,8 +125,8 @@ function createEngine(options) {
     return rest.includes("/") ? rest : model.modelId;
   }
 
-  /** @param {Source} source @param {string} key @returns {CacheEntry} */
-  function cacheEntryFor(source, key) {
+  
+  function cacheEntryFor(source: Source, key: string): CacheEntry {
     let entry = source.entries.get(key);
     if (!entry) {
       entry = newCacheEntry();
@@ -161,8 +135,8 @@ function createEngine(options) {
     return entry;
   }
 
-  /** @param {CacheEntry} entry @param {any} modelEntry */
-  function goRuleFor(entry, modelEntry) {
+  
+  function goRuleFor(entry: CacheEntry, modelEntry: any) {
     let rule = entry.ruleCache.get(modelEntry.id);
     if (!rule) {
       rule = schedule.buildRule(modelEntry.multipliers);
@@ -171,14 +145,8 @@ function createEngine(options) {
     return rule;
   }
 
-  /**
-   * @param {Source} source
-   * @param {ResolvedModel} model
-   * @param {CacheEntry} cacheEntry
-   * @param {number} now
-   * @returns {ModelStatus}
-   */
-  function catalogStatusForModel(source, model, cacheEntry, now) {
+  
+  function catalogStatusForModel(source: Source, model: ResolvedModel, cacheEntry: CacheEntry, now: number): ModelStatus {
     if (!cacheEntry.data) return { kind: "no-catalog", model, source, cacheEntry };
 
     if (source.kind === "go") {
@@ -224,12 +192,8 @@ function createEngine(options) {
     return { kind: "openrouter", model, source, cacheEntry, plan };
   }
 
-  /**
-   * @param {ResolvedModel} model
-   * @param {number} now
-   * @returns {ModelStatus}
-   */
-  function statusForModel(model, now) {
+  
+  function statusForModel(model: ResolvedModel, now: number): ModelStatus {
     const source = sourceByProvider.get(model.providerId);
     if (!source) return { kind: "unsupported-provider", model };
     const cacheEntry = cacheEntryFor(source, cacheKeyFor(source, model));
@@ -240,13 +204,8 @@ function createEngine(options) {
     return cached;
   }
 
-  /**
-   * @param {Source} source
-   * @param {string} key
-   * @param {CacheEntry} entry
-   * @param {number} now
-   */
-  function shouldRefresh(source, key, entry, now) {
+  
+  function shouldRefresh(source: Source, key: string, entry: CacheEntry, now: number) {
     if (entry.fetching) return false;
     const stale =
       !entry.data ||
@@ -260,16 +219,16 @@ function createEngine(options) {
     return now - entry.lastAttemptAt >= CATALOG_RETRY_MS;
   }
 
-  /** @param {Source} source */
-  function persistSource(source) {
+  
+  function persistSource(source: Source) {
     try {
       if (source.kind === "go") {
         const entry = source.entries.get("");
         if (entry && entry.data) options.writeStore(source.storeName, entry.data);
         return;
       }
-      /** @type {Record<string, any>} */
-      const models = {};
+      
+      const models: Record<string, any> = {};
       Array.from(source.entries.entries())
         .filter(([, entry]) => entry.data && entry.fetchedAt > 0)
         .sort((a, b) => b[1].fetchedAt - a[1].fetchedAt)
@@ -287,15 +246,8 @@ function createEngine(options) {
     } catch {}
   }
 
-  /**
-   * Fetch one cache entry (Go global catalog, or OpenRouter endpoints for one
-   * model). Concurrent callers share the in-flight request; failures keep the
-   * last good data and expose the error.
-   * @param {Source} source
-   * @param {ResolvedModel} model
-   * @returns {Promise<boolean>}
-   */
-  function refreshEntry(source, model) {
+  /** Fetch one cache entry (Go global catalog, or OpenRouter endpoints for one model). Concurrent callers share the in-flight request; failures keep the last good data and expose the error. */
+  function refreshEntry(source: Source, model: ResolvedModel): Promise<boolean> {
     const key = cacheKeyFor(source, model);
     const entry = cacheEntryFor(source, key);
     if (entry.inflight) return entry.inflight;
@@ -362,8 +314,8 @@ function createEngine(options) {
     return entry.inflight;
   }
 
-  /** @param {ResolvedModel} model */
-  function maybeRefresh(model) {
+  
+  function maybeRefresh(model: ResolvedModel) {
     if (!model) return;
     const source = sourceByProvider.get(model.providerId);
     if (!source) return;
@@ -372,8 +324,8 @@ function createEngine(options) {
     if (shouldRefresh(source, key, entry, nowMs())) void refreshEntry(source, model);
   }
 
-  /** @param {ResolvedModel} model */
-  function refreshForModel(model) {
+  
+  function refreshForModel(model: ResolvedModel) {
     const source = sourceByProvider.get(model.providerId);
     if (!source) return Promise.resolve(false);
     return refreshEntry(source, model);
