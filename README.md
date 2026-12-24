@@ -1,9 +1,7 @@
-# Peak Usage
+# Peak Usage for OpenCode
 
 <a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-built-with-a-dark-20.svg"><img alt="Built with OpenCode" src="https://opencode.ai/brand/badges/opencode-built-with-a-light-20.svg" height="20"></picture></a>
 <a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-works-with-a-dark-20.svg"><img alt="Works with OpenCode" src="https://opencode.ai/brand/badges/opencode-works-with-a-light-20.svg" height="20"></picture></a>
-
-> Current version: `0.0.1-dev.0` · OpenCode Desktop GUI plugin (contract `1.22`) and TUI plugin
 
 An OpenCode Desktop GUI and TUI plugin that shows whether the selected **OpenCode Go** or **OpenRouter** model is currently billed at **peak usage** prices.
 

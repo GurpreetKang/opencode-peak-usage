@@ -1,6 +1,6 @@
 {
   "name": "opencode-peak-usage",
-  "version": "0.0.1-dev.0",
+  "version": "0.0.0-dev.0",
   "description": "OpenCode Desktop GUI and TUI plugin showing whether the selected OpenCode Go or OpenRouter model is currently billed at peak usage prices.",
   "license": "MIT",
   "type": "commonjs",
