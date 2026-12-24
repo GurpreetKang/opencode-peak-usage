@@ -1,0 +1,40 @@
+{
+  "name": "opencode-peak-usage",
+  "version": "0.0.1-dev.0",
+  "description": "OpenCode Desktop pill showing whether the selected OpenCode Go or OpenRouter model is currently billed at peak usage prices.",
+  "license": "MIT",
+  "type": "commonjs",
+  "exports": {
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": [
+    "gui",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check.js",
+    "typecheck": "tsc -p gui/tsconfig.json",
+    "verify": "npm run check && npm run typecheck && npm test"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode-desktop",
+    "opencode-go",
+    "openrouter",
+    "peak-usage",
+    "deepseek",
+    "minimax",
+    "peak-pricing",
+    "pricing"
+  ],
+  "engines": {
+    "opencode": ">=2.6.6"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.6.7",
+    "typescript": "^7.1.2"
+  }
+}
