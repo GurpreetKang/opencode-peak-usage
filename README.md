@@ -8,6 +8,22 @@ An OpenCode Desktop GUI and TUI plugin that shows whether the selected **OpenCod
 - **Desktop:** adds a composer pill beside the ZDR indicator above the message box.
 - **TUI:** adds a status pill to the prompt footer alongside the other status indicators. Click it to open the pricing dialog; `/peak-usage` refreshes pricing and reports status.
 
+## Install
+
+### From npm
+
+```sh
+opencode plugin add opencode-peak-usage
+```
+
+This installs the package and adds it to your global OpenCode config at `~/.config/opencode/opencode.json(c)`. Both the Desktop GUI part and the TUI part are included in the same package; no separate TUI install or `tui.json` entry is needed. If the release is published under a dist-tag other than `latest`, append it, for example `opencode-peak-usage@dev`.
+
+After installing:
+
+- **OpenCode Desktop:** restart or reopen Desktop and approve **Peak Usage** and its `network` capability when prompted. The composer pill appears for time-priced OpenCode Go and OpenRouter models during peak usage, during the final off-peak hour before peak, or when pricing is unknown.
+- **OpenCode TUI:** restart the TUI or run `/reload`. The Peak Usage pill appears in the prompt footer beside the provider and ZDR indicators. Click it in normal prompt mode to open the pricing dialog, run `/peak-usage` to refresh and report status, or use the **Peak Usage: Open pricing details** palette command.
+- Verify the install with `opencode plugin list` (expect `peak-usage`) or run `/peak-usage` in a session with an OpenCode Go or OpenRouter model selected.
+
 ## Supported providers
 
 Peak Usage supports exactly two providers, identified by the provider ID of the selected model:
@@ -152,33 +168,6 @@ Other Go and OpenRouter models with no time-based pricing hide the pill.
 - The `network` capability for the Desktop GUI part, used only for public `GET` requests to the active provider's catalog or the selected OpenRouter model's endpoint list. The TUI part makes the same public `GET` requests using the host runtime's `fetch`. No credentials or user data are sent.
 - The TUI part uses the host's Solid and OpenTUI modules (`@opentui/core`, `@opentui/solid`, `solid-js`); these are optional peer dependencies provided by OpenCode.
 
-## Install
-
-### From a local checkout
-
-Add the plugin directory to `plugins` in `~/.config/opencode/opencode.json(c)`:
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": [
-    "/absolute/path/to/opencode-peak-usage"
-  ]
-}
-```
-
-OpenCode Desktop asks you to approve **Peak Usage** and its `network` capability the first time it loads the plugin. Approval is tied to a hash of the plugin folder, so editing files under `gui/` prompts for approval again. The TUI loads the package's TUI part from the same entry.
-
-### From npm
-
-Once published:
-
-```sh
-opencode plugin add opencode-peak-usage
-```
-
-Then approve the plugin in OpenCode Desktop if prompted. In the TUI, look for the Peak Usage status pill in the prompt footer, or run `/peak-usage`.
-
 ## Files
 
 ```text
@@ -237,6 +226,19 @@ RUNE_DIRS_ROOT=/tmp/peak-usage-rune \
 ```
 
 Use `--plugin-dir "$PWD"` on a normal launch to test it without editing your config.
+
+To load an unpublished checkout permanently, add its absolute path to `plugins` in `~/.config/opencode/opencode.json(c)` instead of the npm package name:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    "/absolute/path/to/opencode-peak-usage"
+  ]
+}
+```
+
+OpenCode Desktop asks you to approve **Peak Usage** and its `network` capability the first time it loads the plugin. Approval is tied to a hash of the plugin folder, so editing files under `gui/` prompts for approval again. The TUI loads the package's TUI part from the same entry.
 
 ## Limitations
 
