@@ -1,0 +1,70 @@
+name: Release to npm
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dist_tag:
+        description: "npm dist-tag to publish under (this trusted publisher cannot run npm dist-tag)"
+        type: choice
+        options:
+          - latest
+          - dev
+        default: latest
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: Upgrade npm for trusted publishing
+        run: npm install -g npm@^11.5.1
+      - run: npm ci
+      - name: Verify tag matches synchronized versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+            const toml = fs.readFileSync("gui/plugin.toml", "utf8");
+            const tomlVersion = /^version\s*=\s*"([^"]+)"/m.exec(toml)?.[1];
+            const expected = `v${pkg.version}`;
+            if (process.env.TAG_NAME !== expected) throw new Error(`tag ${process.env.TAG_NAME} != ${expected}`);
+            if (lock.version !== pkg.version || lock.packages[""].version !== pkg.version || tomlVersion !== pkg.version) {
+              throw new Error("package.json, package-lock.json, and gui/plugin.toml versions are out of sync");
+            }
+          '
+      - run: npm run verify
+      - name: Resolve npm dist-tag
+        id: dist_tag
+        env:
+          INPUT_DIST_TAG: ${{ inputs.dist_tag }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "$INPUT_DIST_TAG" ]; then
+            tag="$INPUT_DIST_TAG"
+          elif [[ "$TAG_NAME" == *-* ]]; then
+            tag="dev"
+          else
+            tag="latest"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Publish to npm (OIDC trusted publishing)
+        run: npm publish --tag "${{ steps.dist_tag.outputs.tag }}" --access public --provenance

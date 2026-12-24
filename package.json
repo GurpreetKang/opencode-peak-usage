@@ -37,7 +37,7 @@
     "verify": "npm run check && npm run typecheck && npm test && npm run test:tui && npm run test:loaders",
     "prepublishOnly": "npm run verify",
     "publish:dev": "npm publish --tag dev --access public",
-    "publish:latest": "npm publish --access public"
+    "publish:latest": "npm publish --tag latest --access public"
   },
   "keywords": [
     "opencode",
