@@ -893,7 +893,7 @@ function classifyOpenRouterEndpoints(compiled, now, leadMs = 3_600_000) {
   };
 }
 
-module.exports = {
+export {
   MINUTE_MS,
   WEEK_MINUTES,
   buildOpenRouterRule,

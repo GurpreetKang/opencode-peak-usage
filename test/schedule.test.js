@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const S = require("../gui/schedule.js");
+const S = require("../gui/shared/schedule.js");
 
 const utc = (text) => Date.parse(`${text}Z`);
 

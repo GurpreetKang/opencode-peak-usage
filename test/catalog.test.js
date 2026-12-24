@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const C = require("../gui/catalog.js");
+const C = require("../gui/shared/catalog.js");
 
 const WEEKDAY_PEAK = [
   {

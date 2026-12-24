@@ -1,27 +1,35 @@
 {
   "name": "opencode-peak-usage",
   "version": "0.0.1-dev.0",
-  "description": "OpenCode Desktop pill showing whether the selected OpenCode Go or OpenRouter model is currently billed at peak usage prices.",
+  "description": "OpenCode Desktop GUI and TUI plugin showing whether the selected OpenCode Go or OpenRouter model is currently billed at peak usage prices.",
   "license": "MIT",
   "type": "commonjs",
   "exports": {
-    "./gui-experimental": "./gui/plugin.toml"
+    ".": "./server.mjs",
+    "./gui-experimental": "./gui/plugin.toml",
+    "./tui": "./tui/index.tsx"
   },
   "files": [
     "gui",
+    "tui",
+    "server.mjs",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
+    "test:tui": "bun --conditions=browser run test/tui.test.ts",
+    "test:loaders": "node scripts/check-loaders.js",
     "check": "node scripts/check.js",
-    "typecheck": "tsc -p gui/tsconfig.json",
-    "verify": "npm run check && npm run typecheck && npm test"
+    "typecheck": "tsc -p gui/tsconfig.json && tsc -p tui/tsconfig.json",
+    "verify": "npm run check && npm run typecheck && npm test && npm run test:tui && npm run test:loaders"
   },
   "keywords": [
     "opencode",
     "opencode-plugin",
     "opencode-desktop",
+    "opencode-tui",
+    "tui",
     "opencode-go",
     "openrouter",
     "peak-usage",
@@ -33,8 +41,32 @@
   "engines": {
     "opencode": ">=2.6.6"
   },
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.6.6",
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    },
+    "@opentui/core": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@opencode/plugin": "2.6.7",
+    "@opencode/theme": "2.6.7",
+    "@opentui/core": "0.9.18",
+    "@opentui/solid": "0.9.18",
+    "solid-js": "1.9.17",
     "typescript": "^7.1.2"
   }
 }

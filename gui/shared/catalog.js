@@ -371,7 +371,7 @@ function formatRemaining(ms) {
   return restHours > 0 ? `${days}d ${restHours}h` : `${days}d`;
 }
 
-module.exports = {
+export {
   CACHE_VERSION,
   GO_CATALOG_URL,
   GO_PROVIDER_ID,

@@ -3,11 +3,12 @@
 <a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-built-with-a-dark-20.svg"><img alt="Built with OpenCode" src="https://opencode.ai/brand/badges/opencode-built-with-a-light-20.svg" height="20"></picture></a>
 <a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-works-with-a-dark-20.svg"><img alt="Works with OpenCode" src="https://opencode.ai/brand/badges/opencode-works-with-a-light-20.svg" height="20"></picture></a>
 
-> Current version: `0.0.1-dev.0` · OpenCode Desktop GUI plugin (contract `1.22`)
+> Current version: `0.0.1-dev.0` · OpenCode Desktop GUI plugin (contract `1.22`) and TUI plugin
 
-An OpenCode Desktop plugin that shows whether the selected **OpenCode Go** or **OpenRouter** model is currently billed at **peak usage** prices.
+An OpenCode Desktop GUI and TUI plugin that shows whether the selected **OpenCode Go** or **OpenRouter** model is currently billed at **peak usage** prices.
 
-It adds a composer pill beside the ZDR indicator above the message box.
+- **Desktop:** adds a composer pill beside the ZDR indicator above the message box.
+- **TUI:** adds a status pill to the prompt footer alongside the other status indicators. Click it to open the pricing dialog; `/peak-usage` refreshes pricing and reports status.
 
 ## Supported providers
 
@@ -52,9 +53,9 @@ The threshold is inclusive (`<= 60 minutes` remaining), and transitions are pick
 
 While a stale cached catalog is being refreshed, the last known verdict may show briefly. If that refresh fails, the pill switches to **Peak usage unknown** and stays there until fresh data arrives. Before the very first catalog response, the pill is hidden; if that first load fails, it becomes **Peak usage unknown**.
 
-## On-click popover
+## On-click popover and TUI pricing dialog
 
-Click the pill to open its detail popover (available during peak, during the final off-peak hour, or whenever pricing is unknown). It shows:
+In Desktop, click the pill to open its detail popover; in the TUI, click the footer pill (in normal prompt mode) or run the **Peak Usage: Open pricing details** palette command to open the pricing dialog. Both show (available during peak, during the final off-peak hour, or whenever pricing is unknown):
 
 - **Current billing** — the current state (`Peak usage ×N`, `Peak usage varies`, `Peak usage possible`, `Off-peak`) and a short explanation.
 - **Next window** — the entire next opposite-state span, with starts-in countdown, duration, and start–end range in **local time**, with the **UTC range in parentheses**, e.g. `Dec 23, 9:00 PM – 11:00 PM (Dec 24, 04:00–06:00 UTC)`.
@@ -65,12 +66,12 @@ Click the pill to open its detail popover (available during peak, during the fin
 - **Flat endpoints** (OpenRouter) — the count and provider names of endpoints with no time-window override.
 - **Schedule** (Go) — the model's weekly peak windows in UTC.
 - **Source** — `OpenCode Go model catalog` or `OpenRouter endpoint catalog`, with freshness (`checked just now`, `checked 5 min ago`, …) and any refresh failure.
-- **Refresh pricing** — forces a refresh of the active Go catalog or the selected OpenRouter model's endpoint list.
+- **Refresh pricing** — forces a refresh of the active Go catalog or the selected OpenRouter model's endpoint list. Desktop closes the popover while refreshing; the TUI dialog stays open and updates in place (with `[ Refresh pricing ]` and `[ Close ]` controls).
 - For OpenRouter, a note explains that routing decides which listed endpoint bills each request and that pinned/routing preferences can narrow the eligible set.
 
-If pricing is **unknown** because a refresh failed, the popover explains the error and places any cached information under **Last known cached pricing** — including cached status, next window, and OpenRouter endpoint breakdown. Cached data is never presented as the current verdict.
+If pricing is **unknown** because a refresh failed, the popover/dialog explains the error and places any cached information under **Last known cached pricing** — including cached status, next window, and OpenRouter endpoint breakdown. Cached data is never presented as the current verdict.
 
-The `/peak-usage` command refreshes the active Go catalog or selected OpenRouter model's endpoint list and reports status in a toast.
+The `/peak-usage` command refreshes the active Go catalog or selected OpenRouter model's endpoint list and reports status in a toast (Desktop and TUI).
 
 ## Data sources
 
@@ -149,8 +150,9 @@ Other Go and OpenRouter models with no time-based pricing hide the pill.
 
 ## Requirements
 
-- OpenCode Desktop 2.6.6 or later (GUI plugin contract `1.22`; verified with Desktop 2.6.7).
-- The `network` capability, used only for public `GET` requests to the active provider's catalog or the selected OpenRouter model's endpoint list. No credentials or user data are sent.
+- OpenCode Desktop 2.6.6 or later (GUI plugin contract `1.22`; verified with Desktop 2.6.7), or OpenCode TUI 2.6.6 or later (verified with CLI `2.6.7` and `@opencode/plugin` `2.6.7`).
+- The `network` capability for the Desktop GUI part, used only for public `GET` requests to the active provider's catalog or the selected OpenRouter model's endpoint list. The TUI part makes the same public `GET` requests using the host runtime's `fetch`. No credentials or user data are sent.
+- The TUI part uses the host's Solid and OpenTUI modules (`@opentui/core`, `@opentui/solid`, `solid-js`); these are optional peer dependencies provided by OpenCode.
 
 ## Install
 
@@ -167,7 +169,7 @@ Add the plugin directory to `plugins` in `~/.config/opencode/opencode.json(c)`:
 }
 ```
 
-OpenCode Desktop asks you to approve **Peak Usage** and its `network` capability the first time it loads the plugin. Approval is tied to a hash of the plugin folder, so editing files under `gui/` prompts for approval again.
+OpenCode Desktop asks you to approve **Peak Usage** and its `network` capability the first time it loads the plugin. Approval is tied to a hash of the plugin folder, so editing files under `gui/` prompts for approval again. The TUI loads the package's TUI part from the same entry.
 
 ### From npm
 
@@ -177,37 +179,46 @@ Once published:
 opencode plugin add opencode-peak-usage
 ```
 
-Then approve the plugin in OpenCode Desktop if prompted.
+Then approve the plugin in OpenCode Desktop if prompted. In the TUI, look for the Peak Usage status pill in the prompt footer, or run `/peak-usage`.
 
 ## Files
 
 ```text
+server.mjs            minimal server entry so opencode.json loads the package and exposes the TUI part
 AGENTS.md             contributor/agent invariants, architecture, verification workflow
 gui/
 ├── plugin.toml       Desktop manifest: id peak-usage, contract 1.22, network, two stores
-├── init.js           Pill, popover/endpoint view, command, minute timer, per-provider/model caching and unknown state
-├── catalog.js        Go catalog + OpenRouter per-model endpoint parsing/cache validation, formatting
-├── schedule.js       Go multiplier rules, OpenRouter per-endpoint override rules, aggregation, next-window spans
+├── init.js           Desktop host wiring: pill, popover/endpoint view, command, minute timer, events
+├── shared/           host-free ESM modules shared by Desktop and TUI (package.json sets type=module)
+│   ├── engine.js     cache/refresh/status engine
+│   ├── present.js    labels, titles, rates, windows, endpoint rows and detail lines
+│   ├── catalog.js    Go catalog + OpenRouter per-model endpoint parsing/cache validation, formatting
+│   └── schedule.js   Go multiplier rules, OpenRouter per-endpoint override rules, aggregation, next-window spans
 ├── icons/clock.svg   Pill icon
 └── tsconfig.json     Host GUI type checking
+tui/
+├── index.tsx         TUI footer pill, pricing dialog, /peak-usage command, minute timer, storage/fetch wiring
+└── tsconfig.json     TUI type checking
 scripts/
-└── check.js          Manifest, version, store, icon, and syntax checks
+├── check.js          Manifest, export, version, store, icon, and syntax checks
+└── check-loaders.js  Real temp Desktop GUI + TUI loader smoke tests
 test/
 ├── catalog.test.js   Go catalog and OpenRouter endpoint parsing, cache validation, URL formatting
 ├── schedule.test.js  Go rules, OpenRouter endpoint rules/classification, next-window spans
-└── gui.test.js       Mocked host integration tests (timer alignment, fetch, unknown state, popovers, OpenRouter labels)
+├── gui.test.js       Mocked Desktop host integration tests (timer alignment, fetch, unknown state, popovers, OpenRouter labels)
+└── tui.test.ts       Mocked TUI host integration tests (footer pill, dialog, commands, storage, OpenRouter labels, cleanup)
 README.md
 LICENSE
 package.json
 ```
 
-There is no server or TUI part and no build step; Desktop loads `gui/init.js` directly. See `AGENTS.md` for the invariants contributors must preserve.
+There is no build step; Desktop loads `gui/init.js` directly and OpenCode loads the TUI entry `tui/index.tsx`. `server.mjs` is an empty server entry that lets an `opencode.json` plugin entry expose the TUI part. See `AGENTS.md` for the invariants contributors must preserve.
 
 ## Development
 
 ```sh
 npm install
-npm run verify      # manifest/syntax checks, GUI typecheck, unit + integration tests
+npm run verify      # check, GUI + TUI typechecks, node tests, Bun TUI test, temp GUI + TUI loader smoke tests
 ```
 
 Run checks individually:
@@ -215,7 +226,9 @@ Run checks individually:
 ```sh
 npm run check
 npm run typecheck
-npm test
+npm test            # Node unit + Desktop GUI integration tests
+npm run test:tui    # Bun TUI integration test (bun --conditions=browser)
+npm run test:loaders  # real Desktop GUI + TUI loader checks in temporary instances
 ```
 
 Load the local plugin in Desktop and inspect its contributions:

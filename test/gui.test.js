@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const Module = require("node:module");
 const path = require("node:path");
 
-const C = require("../gui/catalog.js");
+const C = require("../gui/shared/catalog.js");
 
 // ---- host module mocks -----------------------------------------------------
 
